@@ -65,7 +65,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     uses: ./.github/workflows/next-version.yml
     with:
       released: ${{ needs.release.outputs.version }}

@@ -18,7 +18,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write
 
 jobs:
   open-pull-request:
@@ -66,7 +65,7 @@ jobs:
           git switch -c "$branch"
           git commit -am "개발 버전을 ${NEXT}으로 변경"
           git push --force origin "$branch"
+          # GitHub holds CI on a pull request opened with GITHUB_TOKEN until someone approves it,
+          # and a run started with workflow_dispatch does not satisfy the required check.
           gh pr create --base "$BASE" --head "$branch" --title "개발 버전을 ${NEXT}으로 변경" \
-            --body "v$RELEASED 릴리즈에 따라 자동으로 만든 PR입니다. \`verify\` 검사가 통과하면 병합하세요."
-          # CI does not start by itself on a pull request opened with GITHUB_TOKEN.
-          gh workflow run ci.yml --ref "$branch"
+            --body "v$RELEASED 릴리즈에 따라 자동으로 만든 PR입니다. **Approve workflows to run**을 눌러 \`verify\` 검사를 실행하고, 통과하면 병합하세요."
