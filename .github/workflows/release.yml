@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Read version from tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ || "$TAG" == *SNAPSHOT* ]]; then
+            echo "::error::Tag must look like v1.2.3 or v1.2.3-rc.1, got $TAG"
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # The tagged commit keeps its SNAPSHOT version; the release version exists only in this build.
+      - name: Set release version in all modules
+        run: ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion="$VERSION" -DprocessAllModules=true -DgenerateBackupPoms=false
+
+      - name: Build and test
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Collect files
+        run: |
+          mkdir dist
+          cp "wheel-context/target/wheel-context-$VERSION.jar" \
+             "wheel-mvc/target/wheel-mvc-$VERSION.jar" \
+             "wheel-sample/target/wheel-sample-$VERSION.jar" \
+             "wheel-webmvc-warbase/target/wheel-webmvc-warbase-$VERSION.war" dist/
+          cd dist
+          sha256sum -- * > SHA256SUMS
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          options=(--verify-tag --generate-notes --title "$TAG")
+          if [[ "$VERSION" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$TAG" dist/* "${options[@]}"
