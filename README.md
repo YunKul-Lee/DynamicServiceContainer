@@ -30,6 +30,9 @@ JVM Hot Deploy Container
 - jar가 손상됐거나 설정이 없거나 로드에 실패하면, 원인을 로그에 남기고 현재 버전을 유지합니다.
 - 실행 중에 jar를 모두 삭제해도 현재 버전을 유지합니다. 마지막 기능까지 내리려면 서버를 종료하세요.
 
+## Docker에서 사용하기
+이미지 만들기, 기능 jar 배포, NAS 연결, Spring Boot 앱 적용 방법은 [docs/docker.md](docs/docker.md)를 참고하세요.
+
 ## 릴리즈
 모든 모듈을 같은 버전으로 함께 릴리즈합니다. `master`에서 태그를 푸시하면 GitHub Actions가 테스트한 뒤 WAR와 jar를 첨부한 GitHub Release를 만듭니다.
 

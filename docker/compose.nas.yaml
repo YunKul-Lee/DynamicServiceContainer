@@ -1,0 +1,14 @@
+# Replaces the local ./deploy folder with a directory on an NFS server:
+#   NAS_ADDR=192.168.0.10 NAS_PATH=/volume1/wheel/deploy docker compose -f compose.yaml -f compose.nas.yaml up -d
+services:
+  wheel:
+    volumes: !override
+      - nas-deploy:/deploy:ro
+
+volumes:
+  nas-deploy:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=${NAS_ADDR:?set NAS_ADDR},nfsvers=4,ro,soft,timeo=50,retrans=2,actimeo=3"
+      device: ":${NAS_PATH:?set NAS_PATH}"
