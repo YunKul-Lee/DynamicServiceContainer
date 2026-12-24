@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [master]
+  # Started by next-version.yml for the pull request it opens.
+  workflow_dispatch:
 
 permissions:
   contents: read
