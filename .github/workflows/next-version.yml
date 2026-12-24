@@ -1,0 +1,72 @@
+name: Next development version
+
+# Opens a pull request that moves master to the version after a release.
+# release.yml calls this; it can also be run by hand if that step failed.
+on:
+  workflow_call:
+    inputs:
+      released:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      released:
+        description: Released version, for example 1.2.3
+        type: string
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  open-pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASED: ${{ inputs.released }}
+      BASE: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Decide next version
+        run: |
+          if [[ ! "$RELEASED" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+$ ]]; then
+            echo "::error::Expected a version like 1.2.3, got $RELEASED"
+            exit 1
+          fi
+          next="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0-SNAPSHOT"
+          current=$(./mvnw -B -ntp -q -N org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -Dexpression=project.version -DforceStdout)
+          newest=$(printf '%s\n' "$RELEASED" "${current%-SNAPSHOT}" | sort -V | tail -n 1)
+          if [[ "$newest" != "$RELEASED" ]]; then
+            echo "::notice::$BASE is already at $current, nothing to do"
+            exit 0
+          fi
+          echo "NEXT=$next" >> "$GITHUB_ENV"
+
+      - name: Open pull request
+        if: env.NEXT != ''
+        run: |
+          branch="chore/version-$NEXT"
+          if [[ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]]; then
+            echo "::notice::A pull request for $NEXT is already open"
+            exit 0
+          fi
+          ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion="$NEXT" -DprocessAllModules=true -DgenerateBackupPoms=false
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -am "개발 버전을 ${NEXT}으로 변경"
+          git push --force origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" --title "개발 버전을 ${NEXT}으로 변경" \
+            --body "v$RELEASED 릴리즈에 따라 자동으로 만든 PR입니다. \`verify\` 검사가 통과하면 병합하세요."
+          # CI does not start by itself on a pull request opened with GITHUB_TOKEN.
+          gh workflow run ci.yml --ref "$branch"

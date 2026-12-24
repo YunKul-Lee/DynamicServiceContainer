@@ -43,8 +43,6 @@ git push origin v0.1.0
 
 - 결과물의 버전은 태그에서 정해집니다. 릴리즈하려고 `pom.xml`을 고칠 필요는 없습니다.
 - `v0.2.0-rc.1`처럼 `-`가 붙은 태그는 시험판(pre-release)으로 표시됩니다.
-- 릴리즈한 뒤에는 `pom.xml`의 버전을 다음 개발 버전으로 올립니다.
-
-  ```bash
-  ./mvnw org.codehaus.mojo:versions-maven-plugin:2.26.0:set -DnewVersion=0.2.0-SNAPSHOT -DprocessAllModules=true -DgenerateBackupPoms=false
-  ```
+- 정식 릴리즈가 끝나면 `pom.xml`을 다음 개발 버전으로 올리는 PR이 자동으로 만들어집니다. 예를 들어 `v1.2.3`을 릴리즈하면 `1.3.0-SNAPSHOT`이 됩니다. `verify` 검사가 통과하면 병합하세요.
+- 시험판이거나 `master`의 버전이 이미 더 높으면 PR을 만들지 않습니다.
+- 이 단계만 실패했다면 Actions의 `Next development version`을 릴리즈한 버전 번호로 직접 실행합니다.
