@@ -424,6 +424,10 @@ public class DefaultMultiVersionContextContainer implements
             }
             DirectoriesSnapshot newDirectorysSnapshot = new DirectoriesSnapshot(srcJarDirectory);
             if(lastDirectoriesSnapshot.checkChanges(newDirectorysSnapshot) && !Thread.currentThread().isInterrupted()) {
+                if(newDirectorysSnapshot.getJarFileList().isEmpty()) {
+                    // 폴더를 비우고 다시 채우는 배포 도중에 빈 버전으로 전환되지 않도록 한다.
+                    throw new IllegalStateException("All jar files are gone. Keeping the current version until a jar file arrives.");
+                }
                 logger.debug("Detected changes of directory entries.");
                 loadImmediatelyAfterCopy();
             }
