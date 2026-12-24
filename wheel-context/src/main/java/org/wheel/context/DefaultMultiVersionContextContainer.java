@@ -391,42 +391,41 @@ public class DefaultMultiVersionContextContainer implements
     private class JarDirChangeMonitor implements Runnable {
         @Override
         public void run() {
+            long monitorIntervalMilis = monitorIntervalSecs * 1000L;
+            boolean failing = false;
             try {
-                long monitorIntervalMilis = monitorIntervalSecs * 1000;
                 while(true) {
                     Thread.sleep(monitorIntervalMilis);
-                    if(lastDirectoriesSnapshot != null) {
-                        DirectoriesSnapshot newDirectorysSnapshot = new DirectoriesSnapshot(srcJarDirectory);
-                        boolean hasChanged = lastDirectoriesSnapshot.checkChanges(newDirectorysSnapshot);
-                        if(!hasChanged) {
-                            continue;
+                    try {
+                        reloadIfChanged();
+                        if(failing) {
+                            logger.info("Monitoring [{}] has recovered.", srcJarDirectory);
+                            failing = false;
                         }
-
-                        if(!Thread.currentThread().isInterrupted()) {
-                            logger.debug("Detected changes of directory entries.");
-                            loadImmediatelyAfterCopy();
+                    } catch(RuntimeException e) {
+                        // 디렉토리가 잠시 사라지는 등의 일시적 오류로 감시가 중단되지 않도록, 다음 주기에 재시도한다.
+                        if(!failing) {
+                            logger.warn("Failed to check changes of [{}]. Will retry on every {} seconds.",
+                                    srcJarDirectory, monitorIntervalSecs, e);
+                            failing = true;
+                        } else {
+                            logger.debug("Still failing to check changes of [{}]. {}", srcJarDirectory, e.toString());
                         }
                     }
                 }
             } catch(InterruptedException e) {
-                logger.info("{} has been interruppted internally. Terminating chage-monitoring.");
-            } catch(NullPointerException e) {
-                try {
-                    logger.info("Monitor thread has been forced into termination. Possible resons are, "
-                            + "1) Server reloaded the war, so current log4j is terminated."
-                            + "2) Others. "
-                            + "Exception message is {}"
-                            , e.getMessage()
-                    );
-                } catch(Exception e2) {
-                    // log4j가 중지되면 info 내에서 NullPointerException이 발생한다.
-                    System.out.println(Thread.currentThread() + " has been forced into termination. Possible reasons are, "
-                            + "1) Server reloaded the war, so current log4j is terminated."
-                            + "2) Others. "
-                            + "If following stack trace is about log4j, it's not a problem, but normal."
-                    );
-                    e2.printStackTrace(System.err);
-                }
+                logger.info("{} has been interrupted. Terminating change-monitoring.", Thread.currentThread().getName());
+            }
+        }
+
+        private void reloadIfChanged() {
+            if(lastDirectoriesSnapshot == null) {
+                return;
+            }
+            DirectoriesSnapshot newDirectorysSnapshot = new DirectoriesSnapshot(srcJarDirectory);
+            if(lastDirectoriesSnapshot.checkChanges(newDirectorysSnapshot) && !Thread.currentThread().isInterrupted()) {
+                logger.debug("Detected changes of directory entries.");
+                loadImmediatelyAfterCopy();
             }
         }
     }
@@ -480,6 +479,7 @@ public class DefaultMultiVersionContextContainer implements
                 try {
                     Thread.sleep(fileCopyRetryIntervalMilis);
                 } catch(InterruptedException ie) {
+                    Thread.currentThread().interrupt();
                     throw new RuntimeException("This thread has been interrupted!", ie);
                 }
             }
