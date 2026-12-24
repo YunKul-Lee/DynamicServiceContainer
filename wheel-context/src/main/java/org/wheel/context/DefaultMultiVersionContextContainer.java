@@ -269,8 +269,8 @@ public class DefaultMultiVersionContextContainer implements
     @Override
     public ContextLoadImage switchToLatestSuccess() throws IllegalStateException {
         synchronized (history) {
-            while(!history.empty()) {
-                ContextLoadImage image = history.peek();
+            for(int i = history.size() - 1; i >= 0; i--) {
+                ContextLoadImage image = history.get(i);
                 if(image.isSuccess() && !image.isContextClosed()) {
                     changeCurrent(image);
                     return image;

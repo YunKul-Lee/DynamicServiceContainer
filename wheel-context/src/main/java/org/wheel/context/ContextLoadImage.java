@@ -5,11 +5,15 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.AbstractApplicationContext;
 
 public class ContextLoadImage {
+
+    private static final Logger logger = LoggerFactory.getLogger(ContextLoadImage.class);
 
     // load id
     private final String id;
@@ -116,6 +120,11 @@ public class ContextLoadImage {
     }
 
     public synchronized void closeContext() {
+        if(!isSuccess()) {
+            logger.info("No context to close, because image id={} failed to load. cause={}", id, failure.toString());
+            return;
+        }
+
         if(!isContextClosed()) {
             ApplicationContext toBeDestroyed = this.applicationContext;
             this.applicationContext = null;
@@ -125,10 +134,10 @@ public class ContextLoadImage {
                 try {
                     ((AbstractApplicationContext)toBeDestroyed).close();
                 } catch(ClassCastException cce2) {
-                    cce2.printStackTrace();
+                    logger.warn("Can't close context of image id={}, unsupported type={}", id, toBeDestroyed.getClass().getName(), cce2);
                 }
             } catch(Exception e) {
-                e.printStackTrace();
+                logger.warn("Failed to close context of image id={}", id, e);
             }
         }
     }

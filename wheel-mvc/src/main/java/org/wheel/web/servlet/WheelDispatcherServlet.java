@@ -9,11 +9,10 @@ import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
-import org.springframework.core.JdkVersion;
 import org.springframework.core.OrderComparator;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PropertiesLoaderUtils;
-import org.springframework.ui.context.ThemeSource;
+import org.springframework.http.server.RequestPath;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -25,7 +24,7 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
 import org.springframework.web.servlet.*;
-import org.springframework.web.util.NestedServletException;
+import org.springframework.web.util.ServletRequestPathUtils;
 import org.springframework.web.util.UrlPathHelper;
 import org.springframework.web.util.WebUtils;
 import org.wheel.context.ContextLoadImage;
@@ -33,12 +32,9 @@ import org.wheel.context.MultiVersionContextContainer;
 import org.wheel.context.MultiVersionContextContainerListener;
 import org.wheel.web.context.DelegatingWebApplicationContext;
 
-import javax.naming.Context;
-import javax.servlet.Servlet;
-import javax.servlet.ServletException;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.swing.text.html.HTMLDocument;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ExecutionException;
@@ -51,8 +47,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
 
     public static final String LOCALE_RESOLVER_BEAN_NAME = "localeResolver";
 
-    public static final String THEME_RESOLVER_BEAN_NAME = "themeResolver";
-
     public static final String HANDLER_MAPPING_BEAN_NAME = "handlerMapping";
 
     public static final String HANDLER_ADAPTER_BEAN_NAME = "handlerAdapter";
@@ -63,15 +57,9 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
 
     public static final String VIEW_RESOLVER_BEAN_NAME = "viewResolver";
 
-    public static final String HANDLER_EXECUTION_CHAIN_ATTRIBUTE = DispatcherServlet.class.getName() + ".HANDLER";
-
     public static final String WEB_APPLICATION_CONTEXT_ATTRIBUTE = DispatcherServlet.class.getName() + ".CONTEXT";
 
     public static final String LOCALE_RESOLVER_ATTRIBUTE = DispatcherServlet.class.getName() + ".LOCALE_RESOLVER";
-
-    public static final String THEME_RESOLVER_ATTRIBUTE = DispatcherServlet.class.getName() + ".THEME_RESOLVER";
-
-    public static final String THEME_SOURCE_ATTRIBUTE = DispatcherServlet.class.getName() + ".THEME_SOURCE";
 
     public static final String PAGE_NOT_FOUND_LOG_CATEGORY = "org.springframework.web.servlet.PageNotFound";
 
@@ -195,7 +183,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
 
         initMultipartResolver(newStrategies, context);
         initLocaleResolver(newStrategies, context);
-        initThemeResolver(newStrategies, context);
         initHandlerMappings(newStrategies, context);
         initHandlerAdapters(newStrategies, context);
         initHandlerExceptionResolvers(newStrategies, context);
@@ -232,18 +219,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
             if(logger.isDebugEnabled()) {
                 logger.debug("Unable to locate LocaleResolver with name '" + LOCALE_RESOLVER_BEAN_NAME + "': using default [" + newStrategies.localeResolver + "]");
             }
-        }
-    }
-
-    private void initThemeResolver(Strategies newStrategies, ApplicationContext context) {
-        try {
-            newStrategies.themeResolver = (ThemeResolver) context.getBean(THEME_RESOLVER_BEAN_NAME, ThemeResolver.class);
-
-            if(logger.isDebugEnabled()) {
-                logger.debug("Using ThemeResolver [" + newStrategies.themeResolver + "]");
-            }
-        } catch(NoSuchBeanDefinitionException ex) {
-            newStrategies.themeResolver = (ThemeResolver) getDefaultStrategy(context, ThemeResolver.class);
         }
     }
 
@@ -377,14 +352,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
         }
     }
 
-    public final ThemeSource getThemeSource() {
-        if(getWebApplicationContext() instanceof ThemeSource) {
-            return (ThemeSource) getWebApplicationContext();
-        } else {
-            return null;
-        }
-    }
-
     public final MultipartResolver getMultipartResolver() {
         return requestBoundedStrategies.get().multipartResolver;
     }
@@ -408,11 +375,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
 
             for(int i=0; i < classNames.length; i++) {
                 String className = classNames[i];
-                if(JdkVersion.getMajorJavaVersion() < JdkVersion.JAVA_15 && className.indexOf("Annotation") != -1) {
-                    // Skip JAVA 5 specific strategies when running on JDK 1.4...
-                    continue;
-                }
-
                 try {
                     Class clazz = ClassUtils.forName(className, WheelDispatcherServlet.class.getClassLoader());
                     Object strategy = createDefaultStrategy(context, clazz);
@@ -460,12 +422,15 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
 
             request.setAttribute(WEB_APPLICATION_CONTEXT_ATTRIBUTE, getWebApplicationContext());
             request.setAttribute(LOCALE_RESOLVER_ATTRIBUTE, complexContextStrategies.localeResolver);
-            request.setAttribute(THEME_RESOLVER_ATTRIBUTE, complexContextStrategies.themeResolver);
-            request.setAttribute(THEME_SOURCE_ATTRIBUTE, getThemeSource());
+
+            // Since Spring 6, handler mappings match against the pre-parsed request path.
+            Object previousRequestPath = request.getAttribute(ServletRequestPathUtils.PATH_ATTRIBUTE);
+            ServletRequestPathUtils.parseAndCache(request);
 
             try {
                 doDispatch(request, response);
             } finally {
+                ServletRequestPathUtils.setParsedRequestPath((RequestPath) previousRequestPath, request);
                 if(attributesSnapshot != null) {
                     restoreAttributesAfterInclude(request, attributesSnapshot);
                 }
@@ -514,7 +479,7 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
             try {
                 processedRequest = checkMultipart(request);
 
-                mappedHandler = getHandler(processedRequest, false);
+                mappedHandler = getHandler(processedRequest);
                 if(mappedHandler == null || mappedHandler.getHandler() == null) {
                     noHandlerFound(processedRequest, response);
                     return;
@@ -570,7 +535,7 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
             triggerAfterCompletion(mappedHandler, interceptorIndex, processedRequest, response, ex);
             throw ex;
         } catch(Error err) {
-            ServletException ex = new NestedServletException("Handler processing failed", err);
+            ServletException ex = new ServletException("Handler processing failed", err);
             triggerAfterCompletion(mappedHandler, interceptorIndex, processedRequest, response, ex);
             throw ex;
         } finally {
@@ -585,36 +550,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
             if(logger.isTraceEnabled()) {
                 logger.trace("Cleared thread-bound request context: " + request);
             }
-        }
-    }
-
-    protected long getLastModified(HttpServletRequest request) {
-        if(logger.isDebugEnabled()) {
-            String requestUri = new UrlPathHelper().getRequestUri(request);
-            logger.debug("DispatcherServlet with name '" + getServletName() + "' determining Last-Modified value for [" + requestUri + "]");
-        }
-
-        prepareHttpProcessing();
-
-        try {
-            HandlerExecutionChain mappedHandler = getHandler(request, true);
-            if(mappedHandler == null || mappedHandler.getHandler() == null) {
-                logger.debug("No handler found in getLastModified");
-                return -1;
-            }
-
-            HandlerAdapter ha = getHandlerAdapter(mappedHandler.getHandler());
-            long lastModified = ha.getLastModified(request, mappedHandler.getHandler());
-            if(logger.isDebugEnabled()) {
-                String requestUri = new UrlPathHelper().getRequestUri(request);
-                logger.debug("Last-Modified value for [" + requestUri + "] is: " + lastModified);
-            }
-            return lastModified;
-        } catch(Exception ex) {
-            logger.debug("Exception thrown in getLastModified", ex);
-            return -1;
-        } finally {
-            finishHttpProcessing();
         }
     }
 
@@ -649,16 +584,7 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
         }
     }
 
-    protected HandlerExecutionChain getHandler(HttpServletRequest request, boolean cache) throws Exception {
-
-        HandlerExecutionChain handler = (HandlerExecutionChain) request.getAttribute(HANDLER_EXECUTION_CHAIN_ATTRIBUTE);
-
-        if(handler != null) {
-            if(!cache) {
-                request.removeAttribute(HANDLER_EXECUTION_CHAIN_ATTRIBUTE);
-            }
-            return handler;
-        }
+    protected HandlerExecutionChain getHandler(HttpServletRequest request) throws Exception {
 
         Iterator it = requestBoundedStrategies.get().handlerMappings.iterator();
         while(it.hasNext()) {
@@ -667,11 +593,8 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
                 logger.trace("Testing handler map [" + hm + "] in DispatcherServlet with name '" +
                         getServletName() + "'");
             }
-            handler = hm.getHandler(request);
+            HandlerExecutionChain handler = hm.getHandler(request);
             if(handler != null) {
-                if(cache) {
-                    request.setAttribute(HANDLER_EXECUTION_CHAIN_ATTRIBUTE, handler);
-                }
                 return handler;
             }
         }
@@ -714,10 +637,18 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
             exMv = resolver.resolveException(request, response, handler, ex);
         }
         if(exMv != null) {
+            if(exMv.isEmpty()) {
+                // The resolver has already written the response.
+                return null;
+            }
+            if(!exMv.hasView()) {
+                exMv.setViewName(getDefaultViewName(request));
+            }
             if(logger.isDebugEnabled()) {
                 logger.debug("Handler execution resulted in exception - forwarding to resolved error view: " + exMv, ex);
             }
             WebUtils.exposeErrorRequestAttributes(request, ex, getServletName());
+            return exMv;
         }
 
         if(ex instanceof HttpRequestMethodNotSupportedException && !response.isCommitted()) {
@@ -838,8 +769,6 @@ public class WheelDispatcherServlet extends FrameworkServlet implements MultiVer
         private MultipartResolver multipartResolver;
 
         private LocaleResolver localeResolver;
-
-        private ThemeResolver themeResolver;
 
         private List handlerMappings;
 
