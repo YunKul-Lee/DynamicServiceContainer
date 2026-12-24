@@ -5,12 +5,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
 import org.wheel.context.ContextLoadImage;
 import org.wheel.context.MultiVersionContextContainer;
 
-import javax.servlet.ServletContext;
+import jakarta.servlet.ServletContext;
 import java.util.List;
 
 public class DelegatingWebApplicationContext extends AbstractApplicationContext implements WebApplicationContext {
@@ -64,12 +65,17 @@ public class DelegatingWebApplicationContext extends AbstractApplicationContext 
         for(ContextLoadImage image : history) {
             try{
                 image.closeContext();
-                if(logger.isInfoEnabled()) {
+                if(image.isSuccess() && logger.isInfoEnabled()) {
                     logger.info("Closed context of image=" + image);
                 }
             } catch(Exception e) {
                 logger.warn("Exception occured during close image=" + image, e);
             }
+        }
+
+        // FrameworkServlet only closes this wrapper, so the parent (and the monitor thread it owns) is closed here.
+        if(getParent() instanceof ConfigurableApplicationContext parent) {
+            parent.close();
         }
     }
 

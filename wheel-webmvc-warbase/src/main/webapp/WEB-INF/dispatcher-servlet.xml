@@ -3,9 +3,12 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xmlns:context="http://www.springframework.org/schema/context"
 	xsi:schemaLocation="http://www.springframework.org/schema/beans
-                            http://www.springframework.org/schema/beans/spring-beans-2.5.xsd
+                            http://www.springframework.org/schema/beans/spring-beans.xsd
                             http://www.springframework.org/schema/context
-                            http://www.springframework.org/schema/context/spring-context-2.5.xsd">
+                            http://www.springframework.org/schema/context/spring-context.xsd">
+
+	<!-- Resolves ${...} below from system properties and environment variables -->
+	<context:property-placeholder />
 
 	<!-- Context Loader -->
 	<bean id="contextLoader" class="org.wheel.context.DefaultContextLoader">
@@ -19,12 +22,9 @@
 	<!-- Context Container -->
 	<bean id="multiVersionContextContainer" class="org.wheel.context.DefaultMultiVersionContextContainer">
 		<property name="loader" ref="contextLoader" />
-		<!--
-		<property name="srcJarDirectory" value="/home/yklee/work/deploy-web" />
-		<property name="destJarBaseDirectory" value="/home/yklee/work/deploy-web/wheel" 
-		/> -->
-		<property name="srcJarDirectory" value="D:/Workspace/git/DynamicServiceContainer/wheel-webmvc-warbase/deploy-jar" />
-		<property name="destJarBaseDirectory" value="D:/Workspace/git/DynamicServiceContainer/wheel-webmvc-warbase/deploy-jar/wheel" />
+		<!-- Override with -Dwheel.srcJarDirectory=... and -Dwheel.destJarBaseDirectory=... -->
+		<property name="srcJarDirectory" value="${wheel.srcJarDirectory:${user.dir}/deploy-jar}" />
+		<property name="destJarBaseDirectory" value="${wheel.destJarBaseDirectory:${user.dir}/deploy-jar/wheel}" />
 		<property name="enableAutoReload" value="true" />
 		<property name="monitorIntervalSecs" value="2" />
 		<property name="autoSwitchAfterReload" value="true" />

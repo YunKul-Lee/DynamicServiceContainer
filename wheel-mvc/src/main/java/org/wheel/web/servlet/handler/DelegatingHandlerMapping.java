@@ -3,7 +3,7 @@ package org.wheel.web.servlet.handler;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
 
-import javax.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
 
 public class DelegatingHandlerMapping implements HandlerMapping {
 
