@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JarDirChangeMonitorTest {
@@ -56,6 +57,18 @@ class JarDirChangeMonitorTest {
         Files.move(away, deployDir);
 
         assertTrue(await(() -> loader.loadCount.get() == 2), "jar change must be picked up after the directory is back");
+    }
+
+    @Test
+    void emptiedDirectoryKeepsCurrentVersionUntilJarArrives() throws Exception {
+        ContextLoadImage active = container.current();
+        Files.delete(deployDir.resolve("a.jar"));
+        Thread.sleep(2500);
+        assertEquals(1, loader.loadCount.get());
+        assertSame(active, container.current());
+
+        Files.writeString(deployDir.resolve("b.jar"), "b");
+        assertTrue(await(() -> loader.loadCount.get() == 2), "new jar must be picked up");
     }
 
     @Test

@@ -128,6 +128,16 @@ class WheelDispatcherServletTest {
     }
 
     @Test
+    void corruptJarKeepsCurrentVersionUntilFixedJarArrives() throws Exception {
+        Files.writeString(deployDir.resolve("hot.jar"), "not a jar");
+        Thread.sleep(3000);
+        assertResponse(200, "V1", get("/version"));
+
+        deploy("V4", "hot.HotController");
+        awaitVersion("V4");
+    }
+
+    @Test
     void exceptionHandlerResultIsReturnedToClient() throws Exception {
         assertResponse(409, "handled boom", get("/fail"));
     }

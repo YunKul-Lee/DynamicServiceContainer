@@ -1,0 +1,11 @@
+services:
+  wheel:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: wheel-host
+    ports:
+      - "${WHEEL_PORT:-8080}:8080"
+    volumes:
+      - ./deploy:/deploy:ro
+    restart: unless-stopped

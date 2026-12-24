@@ -11,15 +11,19 @@ import org.springframework.context.ApplicationContextException;
 import org.springframework.context.support.AbstractRefreshableConfigApplicationContext;
 import org.springframework.context.support.ClassPathXmlApplicationContext;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.util.Assert;
 import org.springframework.util.SystemPropertyUtils;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Map;
+import java.util.jar.JarFile;
 
 public class DefaultContextLoader
         implements ContextLoader, ApplicationContextAware, InitializingBean {
@@ -110,6 +114,11 @@ public class DefaultContextLoader
                     Thread.currentThread().getContextClassLoader());
             newContext.setClassLoader(subClassLoader);
 
+            assertJarsAreReadable(jarFiles);
+            if(jarFiles.length > 0) {
+                assertConfigExists(newContext);
+            }
+
             newContext.refresh();
 
             Date loadEndTime = new Date();
@@ -155,6 +164,34 @@ public class DefaultContextLoader
         }
 
         return resultImage;
+    }
+
+    /**
+     * 클래스로더는 손상된 jar를 조용히 무시하므로, 업로드가 끝나지 않은 jar 등을 여기서 걸러낸다.
+     */
+    private void assertJarsAreReadable(File[] jarFiles) {
+        for(File jarFile : jarFiles) {
+            try(JarFile ignored = new JarFile(jarFile)) {
+                logger.debug("Readable jar file=[{}]", jarFile);
+            } catch(IOException e) {
+                throw new ApplicationContextException("Can't read jar file=[" + jarFile + "]. It may be corrupt or still being uploaded.", e);
+            }
+        }
+    }
+
+    /**
+     * 패턴으로 지정된 설정은 일치하는 파일이 없어도 오류가 나지 않으므로, 빈 컨텍스트로 전환되지 않도록 확인한다.
+     * 패턴이 아닌 설정은 파일이 없으면 refresh()가 실패한다.
+     */
+    private void assertConfigExists(ResourcePatternResolver resolver) throws IOException {
+        for(String location : getConfigLocations()) {
+            boolean pattern = location.startsWith(ResourcePatternResolver.CLASSPATH_ALL_URL_PREFIX)
+                    || location.contains("*") || location.contains("?");
+            if(!pattern || resolver.getResources(location).length > 0) {
+                return;
+            }
+        }
+        throw new ApplicationContextException("No config file found for " + Arrays.toString(getConfigLocations()) + ".");
     }
 
     protected  ApplicationContext createApplicationContext(ApplicationContext parent) throws BeansException {

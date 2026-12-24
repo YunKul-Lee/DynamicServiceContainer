@@ -1,0 +1,7 @@
+.git
+.github
+.idea
+**/target
+wheel-webmvc-warbase/deploy-jar
+docker/deploy
+docs

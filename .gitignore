@@ -4,3 +4,6 @@ target/
 .classpath
 .project
 .settings/
+
+# jars dropped into the local compose setup
+docker/deploy/*.jar
